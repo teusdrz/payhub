@@ -1,0 +1,46 @@
+name: payhub
+
+x-api-image: &api-image
+  image: payhub-api:local
+  build: .
+  env_file: .env
+  environment:
+    DATABASE_URL: postgres://payhub:payhub@db:5432/payhub
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: payhub
+      POSTGRES_PASSWORD: payhub
+      POSTGRES_DB: payhub
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U payhub -d payhub']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    <<: *api-image
+    command: ['node', 'dist/infra/database/migrate.js']
+    restart: 'no'
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *api-image
+    init: true
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
